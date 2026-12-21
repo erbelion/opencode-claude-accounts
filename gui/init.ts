@@ -36,10 +36,12 @@ type Usage = {
   windows: UsageWindow[]
 }
 type Profile = { name: string; subscription: string | null; active: boolean; duplicate: boolean }
-type DisplayOverrides = { indicator?: boolean | null; pill?: PillMode | null; relaxedColor?: boolean | null }
+type DisplayOverrides = { indicator?: boolean | null; pill?: PillMode | null; relaxedColor?: boolean | null; onlyClaude?: boolean | null }
 
 const RPC = "claude-accounts"
 const REFRESH_MINUTES = 5
+// Composer providers that run on a Claude subscription (Claude Code's login).
+const DEFAULT_PROVIDERS = ["claude-agent"]
 const ACTIVE_KEY = "" // usage key for whatever login is active
 const INDICATOR_KEY = "claude-accounts-indicator"
 // The popover is anchored to a badge: the host can't place popovers beside plain rows.
@@ -55,6 +57,7 @@ export default plugin.defineWindow((ctx) => {
   const Popover = ctx.GetService("Popover")
   const Dialog = ctx.GetService("Dialog")
   const Layout = ctx.GetService("Layout")
+  const Composer = ctx.GetService("Composer")
   const changed = ctx.CreateSignal()
 
   // ---------- display settings ----------
@@ -65,6 +68,10 @@ export default plugin.defineWindow((ctx) => {
   const configIndicator = typeof options.indicator === "boolean" ? options.indicator : true
   const configPill: PillMode = isPillMode(options.pill) ? options.pill : "auto"
   const configRelaxed = typeof options.relaxedColor === "boolean" ? options.relaxedColor : true
+  const configOnlyClaude = typeof options.onlyClaude === "boolean" ? options.onlyClaude : true
+  const claudeProviders = Array.isArray(options.providers) && options.providers.every((x) => typeof x === "string")
+    ? (options.providers as string[])
+    : DEFAULT_PROVIDERS
   const display = Store.Value<DisplayOverrides>("display", {})
   display.Changed.Connect(() => changed.Fire())
 
@@ -74,6 +81,7 @@ export default plugin.defineWindow((ctx) => {
     return isPillMode(v) ? v : configPill
   }
   const relaxedOn = () => display.Get().relaxedColor ?? configRelaxed
+  const onlyClaudeOn = () => display.Get().onlyClaude ?? configOnlyClaude
   const setDisplay = (patch: DisplayOverrides) => display.Set({ ...display.Get(), ...patch })
 
   // ---------- state ----------
@@ -87,6 +95,9 @@ export default plugin.defineWindow((ctx) => {
   let selected: string | null = null // account shown in the popover; null = the active one
   let confirmSwitch = false
   let switching = false
+  let lastRefresh = 0
+  // Whether the composer's model runs on Claude. null until a composer has been seen.
+  let claudeModel: boolean | null = null
 
   // ---------- helpers ----------
 
@@ -111,7 +122,11 @@ export default plugin.defineWindow((ctx) => {
     const s = Math.round((Date.now() - ts) / 1000)
     return s < 60 ? "just now" : `${Math.round(s / 60)}m ago`
   }
+  // Show and refresh usage only while a Claude model is picked in the composer
+  // (unless that's turned off). Other models don't touch the Claude limits.
+  const inUse = () => !onlyClaudeOn() || claudeModel === true
   const pillVisible = () => {
+    if (!inUse()) return false
     const mode = pillMode()
     return mode === "always" || (mode === "auto" && profiles.length >= 2)
   }
@@ -163,6 +178,7 @@ export default plugin.defineWindow((ctx) => {
   }
 
   async function refreshAll(force = false) {
+    lastRefresh = Date.now()
     await loadProfiles()
     await loadUsage(ACTIVE_KEY, force)
     const k = viewKey()
@@ -210,12 +226,29 @@ export default plugin.defineWindow((ctx) => {
     await refreshAll()
   }
 
-  // Refresh usage every few minutes; redraw every minute so reset times count down.
+  // There's no "model changed" signal: check when the model picker closes, and
+  // every couple of seconds (switching sessions changes the model too).
+  function checkModel() {
+    if (!Composer.Active()) return // no composer on screen: keep the last answer
+    const model = Composer.Model()
+    const now = model ? claudeProviders.includes(model.providerId) : false
+    if (now !== claudeModel) {
+      claudeModel = now
+      changed.Fire()
+    }
+  }
+  Composer.PickerChanged.Connect(() => checkModel())
+
+  // Refresh usage every few minutes, but only while it's shown; redraw every
+  // minute so reset times count down.
   task.spawn(async () => {
-    for (let tick = 0; ; tick++) {
-      if (tick % REFRESH_MINUTES === 0) await refreshAll().catch(() => {})
-      else changed.Fire()
-      await task.wait(60)
+    let shownMinute = minute()
+    for (;;) {
+      checkModel()
+      if (inUse() && Date.now() - lastRefresh >= REFRESH_MINUTES * 60_000) await refreshAll().catch(() => {})
+      else if (minute() !== shownMinute) changed.Fire()
+      shownMinute = minute()
+      await task.wait(2)
     }
   })
 
@@ -390,7 +423,7 @@ export default plugin.defineWindow((ctx) => {
     order: 0,
     render: (view, props) =>
       view.Memo("indicator", `${changed.Version()}:${display.Version()}:${minute()}:${props.compact ? 1 : 0}`, () => {
-        if (!indicatorOn()) return null
+        if (!indicatorOn() || !inUse()) return null
         const x = u(ACTIVE_KEY)
         if (!x.windows.length) return null
         const now = Date.now()
@@ -442,6 +475,7 @@ export default plugin.defineWindow((ctx) => {
       { id: "indicator", title: "Header indicator", keywords: "claude usage limits badge" },
       { id: "pill", title: "Composer pill", keywords: "claude usage account switcher" },
       { id: "relaxed", title: "Blue when there's plenty of room", keywords: "color pace accent" },
+      { id: "only-claude", title: "Only with a Claude model", keywords: "provider model hide refresh" },
     ],
     render: (view) =>
       view.Memo("settings", `${display.Version()}`, () =>
@@ -479,6 +513,14 @@ export default plugin.defineWindow((ctx) => {
                 description: "Color a limit blue when nothing is used yet, or you've used at most half as much as the time that has passed.",
               },
               ui.switch({ checked: relaxedOn(), onChange: view.Handler((ev: any) => setDisplay({ relaxedColor: ev.checked === true })) }),
+            ),
+            ui.settingsRow(
+              {
+                id: "only-claude",
+                title: "Only with a Claude model",
+                description: "Show and refresh usage only while a Claude model is selected in the chat input. With other models nothing shows up and no requests are sent.",
+              },
+              ui.switch({ checked: onlyClaudeOn(), onChange: view.Handler((ev: any) => setDisplay({ onlyClaude: ev.checked === true })) }),
             ),
           ]),
           ui.row({ align: "center", gap: 8 }, [
