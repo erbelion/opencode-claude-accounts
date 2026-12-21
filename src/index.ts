@@ -37,6 +37,8 @@ const DEFAULT_SCOPES = ["user:profile", "user:inference", "user:sessions:claude_
 
 const CACHE_MS = 60_000
 const FORCE_MIN_MS = 10_000
+// How long to pause usage requests after HTTP 429 when Anthropic doesn't say.
+const RATE_LIMIT_PAUSE_MS = 5 * 60_000
 const EXPIRY_MARGIN_MS = 2 * 60_000
 
 type Creds = {
@@ -238,12 +240,33 @@ async function tokenFor(name?: string): Promise<{ creds: Creds; profile: string 
 
 // ---------- usage ----------
 
+/** HTTP 429 from the usage API, with the time requests may resume. */
+class RateLimited extends Error {
+  until: number
+  constructor(until: number) {
+    super("Anthropic is rate-limiting usage requests (HTTP 429).")
+    this.until = until
+  }
+}
+
+/** When to retry after a 429, from Retry-After (seconds or an HTTP date). */
+function retryAt(header: string | null, now = Date.now()): number {
+  if (header) {
+    const seconds = Number(header)
+    if (Number.isFinite(seconds) && seconds >= 0) return now + Math.min(seconds, 3600) * 1000
+    const date = Date.parse(header)
+    if (!Number.isNaN(date) && date > now) return Math.min(date, now + 3_600_000)
+  }
+  return now + RATE_LIMIT_PAUSE_MS
+}
+
 async function fetchUsage(token: string) {
   const res = await fetch(USAGE_URL, {
     headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" },
     signal: AbortSignal.timeout(15_000),
   })
   if (res.status === 401) throw new Error("Token rejected (401). Log in again with `claude /login`.")
+  if (res.status === 429) throw new RateLimited(retryAt(res.headers.get("retry-after")))
   if (!res.ok) throw new Error(`Anthropic API returned HTTP ${res.status}`)
   return parseUsage(await res.json())
 }
@@ -256,18 +279,38 @@ export default Plugin.define({
     const cache = new Map<string, Usage>() // key: account name, or "" for the active login
     const inflight = new Map<string, Promise<Usage>>()
 
+    // After a 429, no usage requests at all (for any account) until this time.
+    let pausedUntil = 0
+    const minutesUntil = (t: number) => Math.max(1, Math.ceil((t - Date.now()) / 60_000))
+    const pausedResult = (name: string, hit: Usage | undefined): Usage => ({
+      status: "error",
+      message:
+        `Anthropic is rate-limiting usage requests (HTTP 429). ` +
+        `${hit?.windows.length ? `Showing the last known numbers. ` : ""}Retrying in about ${minutesUntil(pausedUntil)} min.`,
+      profile: name || null,
+      fetchedAt: hit?.fetchedAt ?? Date.now(),
+      warning: hit?.warning ?? 75,
+      critical: hit?.critical ?? 90,
+      windows: hit?.windows ?? [],
+    })
+
     const getUsage = (name: string, force: boolean): Promise<Usage> => {
       const hit = cache.get(name)
       const age = hit ? Date.now() - hit.fetchedAt : Infinity
       if (hit && age < (force ? FORCE_MIN_MS : CACHE_MS)) return Promise.resolve(hit)
+      if (Date.now() < pausedUntil) return Promise.resolve(pausedResult(name, hit))
       let p = inflight.get(name)
       if (!p) {
         p = locked(async () => {
           const { creds, profile } = await tokenFor(name || undefined)
           return { status: "ok" as const, profile, fetchedAt: Date.now(), ...(await fetchUsage(creds.accessToken)) }
         })
-          .catch(
-            (e): Usage => ({
+          .catch((e): Usage => {
+            if (e instanceof RateLimited) {
+              pausedUntil = e.until
+              return pausedResult(name, hit)
+            }
+            return {
               status: "error",
               message: errMsg(e),
               profile: name || null,
@@ -275,8 +318,8 @@ export default Plugin.define({
               warning: hit?.warning ?? 75,
               critical: hit?.critical ?? 90,
               windows: hit?.windows ?? [],
-            }),
-          )
+            }
+          })
           .then((r) => {
             cache.set(name, r)
             return r

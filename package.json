@@ -4,12 +4,30 @@
   "description": "OpenCode plugin: Claude subscription usage and a Claude Code account switcher",
   "type": "module",
   "license": "MIT",
-  "keywords": ["opencode", "opencode-plugin", "claude", "claude-code", "anthropic", "usage"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/erbelion/opencode-claude-accounts.git"
+  },
+  "homepage": "https://github.com/erbelion/opencode-claude-accounts#readme",
+  "bugs": "https://github.com/erbelion/opencode-claude-accounts/issues",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "claude",
+    "claude-code",
+    "anthropic",
+    "usage"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./gui-experimental": "./gui/plugin.toml"
   },
-  "files": ["src", "gui", "README.md", "LICENSE"],
+  "files": [
+    "src",
+    "gui",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "test": "node --test test/*.test.ts"
   },

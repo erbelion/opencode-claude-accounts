@@ -6,7 +6,11 @@ import {
   pct,
   pillLabel,
   resetLong,
+  toneColor,
   toneOf,
+  worstTone,
+  elapsedFraction,
+  elapsedText,
   windowShort,
   type PillMode,
   type Tone,
@@ -33,7 +37,7 @@ type Usage = {
   windows: UsageWindow[]
 }
 type Profile = { name: string; subscription: string | null; active: boolean; duplicate: boolean }
-type DisplayOverrides = { indicator?: boolean | null; pill?: PillMode | null }
+type DisplayOverrides = { indicator?: boolean | null; pill?: PillMode | null; relaxedColor?: boolean | null }
 
 const RPC = "claude-accounts"
 const REFRESH_MINUTES = 5
@@ -61,6 +65,7 @@ export default plugin.defineWindow((ctx) => {
   const options = (ctx.options ?? {}) as Record<string, unknown>
   const configIndicator = typeof options.indicator === "boolean" ? options.indicator : true
   const configPill: PillMode = isPillMode(options.pill) ? options.pill : "auto"
+  const configRelaxed = typeof options.relaxedColor === "boolean" ? options.relaxedColor : true
   const display = Store.Value<DisplayOverrides>("display", {})
   display.Changed.Connect(() => changed.Fire())
 
@@ -69,6 +74,7 @@ export default plugin.defineWindow((ctx) => {
     const v = display.Get().pill
     return isPillMode(v) ? v : configPill
   }
+  const relaxedOn = () => display.Get().relaxedColor ?? configRelaxed
   const setDisplay = (patch: DisplayOverrides) => display.Set({ ...display.Get(), ...patch })
 
   // ---------- state ----------
@@ -97,11 +103,8 @@ export default plugin.defineWindow((ctx) => {
   }
 
   const u = (key: string) => usage.get(key) ?? emptyUsage()
-  const tone = (x: Usage, w: UsageWindow): Tone => toneOf(w.percent, x.warning, x.critical)
-  const worst = (x: Usage): Tone => {
-    const t = x.windows.map((w) => tone(x, w))
-    return t.includes("danger") ? "danger" : t.includes("warning") ? "warning" : "success"
-  }
+  const tone = (x: Usage, w: UsageWindow): Tone => toneOf(w, x.warning, x.critical, Date.now(), relaxedOn())
+  const worst = (x: Usage): Tone => worstTone(x.windows.map((w) => tone(x, w)))
   const viewKey = () => (selected && selected !== activeName ? selected : ACTIVE_KEY)
   const minute = () => Math.floor(Date.now() / 60_000)
   const ago = (ts: number) => {
@@ -117,7 +120,11 @@ export default plugin.defineWindow((ctx) => {
   const tooltip = (x: Usage) =>
     [
       `Account: ${accountLabel() ?? "none"}`,
-      ...x.windows.map((w) => `${w.label}: ${pct(w.percent)}${w.resetsAt ? `, resets in ${resetLong(w.resetsAt)}` : ""}`),
+      ...x.windows.map((w) => {
+        const pace = elapsedFraction(w)
+        const behind = tone(x, w) !== "accent" ? "" : w.percent < 0.5 ? ", nothing used yet" : ", well behind pace"
+        return `${w.label}: ${pct(w.percent)}${w.resetsAt ? `, resets in ${resetLong(w.resetsAt)}` : ""}${behind}`
+      }),
       "Click for details and accounts",
     ].join("\n")
 
@@ -216,16 +223,35 @@ export default plugin.defineWindow((ctx) => {
 
   // ---------- UI ----------
 
+  // A progress bar with a pace marker: a thin line at the part of the window that
+  // has passed. Usage left of the line is behind pace, right of it ahead.
+  function usageBar(x: Usage, w: UsageWindow) {
+    const bar = ui.row({ w: "full", h: 10, align: "center" }, [
+      ui.progressBar({ w: "full", value: Math.min(100, w.percent), max: 100, tone: tone(x, w), height: 6, label: w.label }),
+    ])
+    const pace = elapsedFraction(w)
+    if (pace === null) return bar
+    return ui.box({ w: "full", h: 10, help: `${elapsedText(w)}. Left of the line: behind pace.` }, [
+      bar,
+      ui.row({ w: "full", h: 10 }, [
+        ui.box({ w: `${Math.min(99, pace * 100).toFixed(1)}%`, h: 10 }),
+        ui.box({ w: 2, h: 10, fill: "text-strong", radius: 1 }),
+      ]),
+    ])
+  }
+
   function usageRows(x: Usage) {
     return x.windows.map((w) =>
       ui.col({ key: w.id, gap: 4 }, [
         ui.row({ align: "center" }, [
           ui.text(w.label, { size: 12, color: "text-base" }),
           ui.spacer(),
-          ui.text(pct(w.percent), { size: 12, weight: "semibold", tabular: true, color: `status-${tone(x, w)}` }),
+          ui.text(pct(w.percent), { size: 12, weight: "semibold", tabular: true, color: toneColor(tone(x, w)) }),
         ]),
-        ui.progressBar({ value: Math.min(100, w.percent), max: 100, tone: tone(x, w), height: 6, label: w.label }),
-        w.resetsAt ? ui.text(`Resets in ${resetLong(w.resetsAt)}`, { size: 11, color: "text-weaker" }) : null,
+        usageBar(x, w),
+        w.resetsAt
+          ? ui.text([`Resets in ${resetLong(w.resetsAt)}`, elapsedText(w)].filter(Boolean).join(" · "), { size: 11, color: "text-weaker" })
+          : null,
       ].filter(Boolean)),
     )
   }
@@ -278,7 +304,7 @@ export default plugin.defineWindow((ctx) => {
     return view.Memo("details", `${changed.Version()}:${minute()}:${framed}`, () =>
       ui.col({ w: 320, pad: 12, gap: 12, ...(framed ? { fill: "bg-base", border: "border-weak", radius: 8, shadow: "floating" } : {}) }, [
         ui.row({ align: "center", gap: 8 }, [
-          ui.icon("gauge", { size: 16, color: x.windows.length ? `status-${worst(x)}` : "icon-weak" }),
+          ui.icon("gauge", { size: 16, color: x.windows.length ? toneColor(worst(x)) : "icon-weak" }),
           ui.text("Claude usage", { weight: "semibold", color: "text-strong" }),
           ui.spacer(),
           isActive ? ui.badge({ text: "active", variant: "success" }) : ui.badge({ text: "preview", variant: "neutral" }),
@@ -434,6 +460,7 @@ export default plugin.defineWindow((ctx) => {
     entries: [
       { id: "indicator", title: "Header indicator", keywords: "claude usage limits badge" },
       { id: "pill", title: "Composer pill", keywords: "claude usage account switcher" },
+      { id: "relaxed", title: "Blue when there's plenty of room", keywords: "color pace accent" },
     ],
     render: (view) =>
       view.Memo("settings", `${display.Version()}`, () =>
@@ -463,6 +490,14 @@ export default plugin.defineWindow((ctx) => {
                 ],
                 onChange: view.Handler((ev: any) => isPillMode(ev.value) && setDisplay({ pill: ev.value })),
               }),
+            ),
+            ui.settingsRow(
+              {
+                id: "relaxed",
+                title: "Blue when there's plenty of room",
+                description: "Color a limit blue when nothing is used yet, or you've used at most half as much as the time that has passed.",
+              },
+              ui.switch({ checked: relaxedOn(), onChange: view.Handler((ev: any) => setDisplay({ relaxedColor: ev.checked === true })) }),
             ),
           ]),
           ui.row({ align: "center", gap: 8 }, [

@@ -4,7 +4,7 @@
 
 An [OpenCode](https://opencode.ai) Desktop plugin that shows your Claude subscription usage (the 5-hour session and weekly limits, the same numbers as Claude Code's `/usage`) and lets you switch Claude Code between several saved Claude accounts.
 
-- **Header indicator:** `47% 3h` `6% 5d` in the session header: how much of each limit you've used, and when it resets. Colors change at the warning and critical thresholds Anthropic reports (75% and 90% by default).
+- **Header indicator:** `47% 3h` `6% 5d` in the session header: how much of each limit you've used, and when it resets. Colored by how close you are to each limit and how fast you're using it.
 - **Composer pill:** `work · 47% 3h · 6% 5d` above the chat input.
 - **Details popover** (click either one): every limit your plan has (including per-model weekly limits) with a progress bar and exact reset time, a preview of any saved account's usage, and **Make active** to switch accounts.
 - **Commands:** `/claude-usage`, `/claude-account [name]`, `/claude-account-save [name]`.
@@ -36,9 +36,22 @@ On first start, OpenCode asks you to approve the plugin and lists the one capabi
 
 ## Reading the numbers
 
-`47% 3h` means 47% of the limit is used and it resets in about 3 hours. The first value is always the 5-hour session limit and the second one is the weekly limit.
+`47% 3h` means 47% of the limit is used and it resets in about 3 hours. The first value is the 5-hour session limit and the second one is the weekly limit. Plans without a 5-hour limit show only the weekly one.
 
 Reset times are rounded to the nearest unit: minutes under an hour, hours under a day, days after that. For example, 3h 40m shows as `4h` and 5d 13h as `6d`. Hover the indicator or open the popover for the exact time.
+
+### Colors
+
+| Color | Meaning |
+| --- | --- |
+| Red | At or above the critical threshold (90% by default). |
+| Yellow | At or above the warning threshold (75% by default). |
+| Blue (theme accent) | Plenty of room: nothing used yet, or well behind pace, meaning you've used at most half as much as the time that has passed (for example 8% of the weekly limit with 20% of the week gone). The pace rule starts once 10% of the window has passed. You can turn blue off. |
+| Green | Anything else. |
+
+The thresholds come from Anthropic's usage API. The pill and the popover icon take the most severe color of all your limits.
+
+In the popover, the thin line on each bar marks how much of the window has passed. Usage left of the line is behind pace, right of it ahead.
 
 ## Where it shows up
 
@@ -46,6 +59,7 @@ Reset times are rounded to the nearest unit: minutes under an hour, hours under 
 | --- | --- | --- |
 | Header indicator | On | Usage and time to reset for both limits. Click it to open the details popover. |
 | Composer pill | `auto` | Account name and usage. `auto` shows it only when you have two or more saved accounts. |
+| Blue when there's plenty of room | On | See [Colors](#colors). |
 
 Change these in **Settings › Claude accounts**, or set defaults in `opencode.json` with the object form of the plugin entry:
 
@@ -57,6 +71,7 @@ Change these in **Settings › Claude accounts**, or set defaults in `opencode.j
       "options": {
         "indicator": true, // header indicator: true | false
         "pill": "auto",    // composer pill: "auto" | "always" | "never"
+        "relaxedColor": true, // blue when there's plenty of room: true | false
       },
     },
   ],
@@ -124,6 +139,8 @@ test/             Unit tests for src/usage.ts and gui/format.ts
 ```sh
 npm test
 ```
+
+Tests need Node.js 22.18 or newer (they run the TypeScript files directly).
 
 Run OpenCode Desktop with `--plugin-hot` to reload the plugin when you save a file.
 

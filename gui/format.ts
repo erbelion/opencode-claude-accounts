@@ -1,7 +1,8 @@
 // Pure formatting helpers for the GUI. No host APIs here, so they can be unit-tested.
 
 export type UsageWindow = { id: string; label: string; percent: number; resetsAt: string | null }
-export type Tone = "success" | "warning" | "danger"
+// "accent" (blue in the default theme) means well behind pace: plenty of room left.
+export type Tone = "accent" | "success" | "warning" | "danger"
 export type PillMode = "auto" | "always" | "never"
 
 export const PILL_MODES: readonly PillMode[] = ["auto", "always", "never"]
@@ -16,8 +17,71 @@ export function mainWindows(windows: UsageWindow[]): UsageWindow[] {
 
 export const pct = (p: number) => `${Math.round(p)}%`
 
-export function toneOf(percent: number, warning: number, critical: number): Tone {
-  return percent >= critical ? "danger" : percent >= warning ? "warning" : "success"
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+/** How long a window lasts, from its id: 5 hours for session limits, 7 days for weekly ones. */
+export function windowLengthMs(id: string): number | null {
+  if (id === "five_hour" || id.startsWith("session:")) return 5 * HOUR
+  if (id.startsWith("seven_day") || id.startsWith("weekly:")) return 7 * DAY
+  return null
+}
+
+/**
+ * The part of the window that has passed, 0..1 ("pace"): with 2h left of 5h it's 0.6.
+ * Null when unknown, such as a session that hasn't started (no reset time).
+ */
+export function elapsedFraction(w: UsageWindow, now = Date.now()): number | null {
+  const length = windowLengthMs(w.id)
+  if (!length || !w.resetsAt) return null
+  const remaining = Date.parse(w.resetsAt) - now
+  if (Number.isNaN(remaining) || remaining > length * 1.05) return null
+  return Math.min(1, Math.max(0, 1 - remaining / length))
+}
+
+/** Below this part of the window, usage is too noisy to call anything "relaxed". */
+export const RELAXED_MIN_ELAPSED = 0.1
+/** Relaxed when usage is at most this share of the pace: 8% used with 20% of the week gone. */
+export const RELAXED_SHARE = 0.5
+
+/**
+ * The color of a window: danger at or above `critical`, warning at or above `warning`,
+ * accent when there's plenty of room, success otherwise.
+ * Plenty of room: nothing used yet (shown as 0%), or well behind pace.
+ * With `relaxed` off, accent is never used.
+ */
+export function toneOf(w: UsageWindow, warning: number, critical: number, now = Date.now(), relaxed = true): Tone {
+  if (w.percent >= critical) return "danger"
+  if (w.percent >= warning) return "warning"
+  if (!relaxed) return "success"
+  if (w.percent < 0.5) return "accent"
+  const pace = elapsedFraction(w, now)
+  if (pace !== null && pace >= RELAXED_MIN_ELAPSED && w.percent <= RELAXED_SHARE * pace * 100) return "accent"
+  return "success"
+}
+
+const SEVERITY: Tone[] = ["accent", "success", "warning", "danger"]
+/** The most severe tone: a single red window makes the whole thing red. */
+export const worstTone = (tones: Tone[]): Tone =>
+  tones.reduce<Tone>((a, b) => (SEVERITY.indexOf(b) > SEVERITY.indexOf(a) ? b : a), "accent")
+
+/** The text color token for a tone. */
+export const toneColor = (t: Tone) => (t === "accent" ? "accent" : `status-${t}`)
+
+/** A duration in two units: "45m", "2h 59m", "1d 10h". */
+export function durationLong(ms: number): string {
+  const min = Math.max(0, Math.round(ms / 60_000))
+  if (min < 60) return `${min}m`
+  if (min < 24 * 60) return `${Math.floor(min / 60)}h ${min % 60}m`
+  return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`
+}
+
+/** "2h 59m of 5h elapsed", or "" when the pace is unknown. */
+export function elapsedText(w: UsageWindow, now = Date.now()): string {
+  const length = windowLengthMs(w.id)
+  const pace = elapsedFraction(w, now)
+  if (!length || pace === null) return ""
+  return `${durationLong(pace * length)} of ${length >= DAY ? `${length / DAY}d` : `${length / HOUR}h`} elapsed`
 }
 
 /**
@@ -43,11 +107,7 @@ export function resetShort(iso: string | null, now = Date.now()): string {
 export function resetLong(iso: string | null, now = Date.now()): string {
   if (!iso) return ""
   const ms = Date.parse(iso) - now
-  if (Number.isNaN(ms)) return ""
-  const min = Math.max(0, Math.round(ms / 60_000))
-  if (min < 60) return `${min}m`
-  if (min < 48 * 60) return `${Math.floor(min / 60)}h ${min % 60}m`
-  return `${Math.floor(min / 1440)}d ${Math.floor((min % 1440) / 60)}h`
+  return Number.isNaN(ms) ? "" : durationLong(ms)
 }
 
 /** One window as a compact label: "47% 3h". */
