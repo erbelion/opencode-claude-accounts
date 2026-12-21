@@ -3,6 +3,7 @@ import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { ClaudeAccounts } from "./rpc.ts"
+import { parseUsage, type UsageWindow } from "./usage.ts"
 
 // Server part of opencode-claude-accounts.
 //
@@ -38,13 +39,6 @@ const CACHE_MS = 60_000
 const FORCE_MIN_MS = 10_000
 const EXPIRY_MARGIN_MS = 2 * 60_000
 
-const LABELS: Record<string, string> = {
-  five_hour: "Session (5h)",
-  seven_day: "Weekly (all models)",
-  seven_day_opus: "Weekly (Opus)",
-  seven_day_sonnet: "Weekly (Sonnet)",
-}
-
 type Creds = {
   accessToken: string
   refreshToken?: string
@@ -55,7 +49,6 @@ type Creds = {
   [k: string]: unknown
 }
 type CredFile = { claudeAiOauth?: Creds; [k: string]: unknown }
-type UsageWindow = { id: string; label: string; percent: number; resetsAt: string | null }
 type Usage = {
   status: "ok" | "error"
   message?: string
@@ -252,19 +245,7 @@ async function fetchUsage(token: string) {
   })
   if (res.status === 401) throw new Error("Token rejected (401). Log in again with `claude /login`.")
   if (!res.ok) throw new Error(`Anthropic API returned HTTP ${res.status}`)
-  const body: any = await res.json()
-  const windows: UsageWindow[] = []
-  for (const id of Object.keys(LABELS)) {
-    const w = body?.[id]
-    if (!w || typeof w.utilization !== "number") continue
-    windows.push({
-      id,
-      label: LABELS[id],
-      percent: typeof w.utilization_precise === "number" ? w.utilization_precise : w.utilization,
-      resetsAt: w.resets_at ?? null,
-    })
-  }
-  return { warning: body?.meter?.warning ?? 75, critical: body?.meter?.critical ?? 90, windows }
+  return parseUsage(await res.json())
 }
 
 // ---------- plugin ----------

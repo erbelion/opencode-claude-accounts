@@ -6,7 +6,7 @@ An [OpenCode](https://opencode.ai) Desktop plugin that shows your Claude subscri
 
 - **Header indicator:** `47% 3h` `6% 5d` in the session header: how much of each limit you've used, and when it resets. Colors change at the warning and critical thresholds Anthropic reports (75% and 90% by default).
 - **Composer pill:** `work · 47% 3h · 6% 5d` above the chat input.
-- **Details popover** (click either one): every limit with a progress bar and exact reset time, a preview of any saved account's usage, and **Make active** to switch accounts.
+- **Details popover** (click either one): every limit your plan has (including per-model weekly limits) with a progress bar and exact reset time, a preview of any saved account's usage, and **Make active** to switch accounts.
 - **Commands:** `/claude-usage`, `/claude-account [name]`, `/claude-account-save [name]`.
 
 > [!WARNING]
@@ -114,10 +114,11 @@ Anthropic rotates refresh tokens: every refresh returns a new refresh token and 
 ```text
 src/index.ts      Server part: usage, saved accounts, token refresh, backups
 src/rpc.ts        RPC contract between the server part and the GUI
+src/usage.ts      Parsing of the usage response (pure)
 gui/plugin.toml   GUI manifest
 gui/init.ts       Indicator, pill, popover, settings page, commands
 gui/format.ts     Pure formatting helpers
-test/             Unit tests for gui/format.ts
+test/             Unit tests for src/usage.ts and gui/format.ts
 ```
 
 ```sh
