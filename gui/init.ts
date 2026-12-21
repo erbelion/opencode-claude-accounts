@@ -9,7 +9,6 @@ import {
   toneColor,
   toneOf,
   worstTone,
-  elapsedFraction,
   elapsedText,
   windowShort,
   type PillMode,
@@ -121,7 +120,6 @@ export default plugin.defineWindow((ctx) => {
     [
       `Account: ${accountLabel() ?? "none"}`,
       ...x.windows.map((w) => {
-        const pace = elapsedFraction(w)
         const behind = tone(x, w) !== "accent" ? "" : w.percent < 0.5 ? ", nothing used yet" : ", well behind pace"
         return `${w.label}: ${pct(w.percent)}${w.resetsAt ? `, resets in ${resetLong(w.resetsAt)}` : ""}${behind}`
       }),
@@ -223,23 +221,6 @@ export default plugin.defineWindow((ctx) => {
 
   // ---------- UI ----------
 
-  // A progress bar with a pace marker: a thin line at the part of the window that
-  // has passed. Usage left of the line is behind pace, right of it ahead.
-  function usageBar(x: Usage, w: UsageWindow) {
-    const bar = ui.row({ w: "full", h: 10, align: "center" }, [
-      ui.progressBar({ w: "full", value: Math.min(100, w.percent), max: 100, tone: tone(x, w), height: 6, label: w.label }),
-    ])
-    const pace = elapsedFraction(w)
-    if (pace === null) return bar
-    return ui.box({ w: "full", h: 10, help: `${elapsedText(w)}. Left of the line: behind pace.` }, [
-      bar,
-      ui.row({ w: "full", h: 10 }, [
-        ui.box({ w: `${Math.min(99, pace * 100).toFixed(1)}%`, h: 10 }),
-        ui.box({ w: 2, h: 10, fill: "text-strong", radius: 1 }),
-      ]),
-    ])
-  }
-
   function usageRows(x: Usage) {
     return x.windows.map((w) =>
       ui.col({ key: w.id, gap: 4 }, [
@@ -248,7 +229,7 @@ export default plugin.defineWindow((ctx) => {
           ui.spacer(),
           ui.text(pct(w.percent), { size: 12, weight: "semibold", tabular: true, color: toneColor(tone(x, w)) }),
         ]),
-        usageBar(x, w),
+        ui.progressBar({ value: Math.min(100, w.percent), max: 100, tone: tone(x, w), height: 6, label: w.label }),
         w.resetsAt
           ? ui.text([`Resets in ${resetLong(w.resetsAt)}`, elapsedText(w)].filter(Boolean).join(" · "), { size: 11, color: "text-weaker" })
           : null,
@@ -302,7 +283,7 @@ export default plugin.defineWindow((ctx) => {
     const shown = isActive ? activeName : key
 
     return view.Memo("details", `${changed.Version()}:${minute()}:${framed}`, () =>
-      ui.col({ w: 320, pad: 12, gap: 12, ...(framed ? { fill: "bg-base", border: "border-weak", radius: 8, shadow: "floating" } : {}) }, [
+      ui.col({ w: "full", pad: 12, gap: 12, ...(framed ? { fill: "bg-base", border: "border-weak", radius: 8, shadow: "floating" } : {}) }, [
         ui.row({ align: "center", gap: 8 }, [
           ui.icon("gauge", { size: 16, color: x.windows.length ? toneColor(worst(x)) : "icon-weak" }),
           ui.text("Claude usage", { weight: "semibold", color: "text-strong" }),

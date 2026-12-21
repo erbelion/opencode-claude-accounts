@@ -53,8 +53,6 @@ Reset times are rounded to the nearest unit: minutes under an hour, hours under 
 
 The thresholds come from Anthropic's usage API. The pill and the popover icon take the most severe color of all your limits.
 
-In the popover, the thin line on each bar marks how much of the window has passed. Usage left of the line is behind pace, right of it ahead.
-
 ## Where it shows up
 
 | Element | Default | Shows |
