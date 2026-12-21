@@ -11,6 +11,8 @@ An [OpenCode](https://opencode.ai) Desktop plugin that shows your Claude subscri
 
 > [!WARNING]
 > This is an unofficial plugin, not affiliated with Anthropic or OpenCode. It uses the same undocumented OAuth endpoints as Claude Code, so it can break whenever they change. The OpenCode GUI plugin API is experimental too.
+>
+> The plugin never uses your subscription to run models. It only reads your usage statistics and renews the logins you saved, with Claude Code's own OAuth client. Anthropic could still restrict that kind of use by third-party tools at any time.
 
 ## Requirements
 
@@ -113,6 +115,7 @@ Anthropic rotates refresh tokens: every refresh returns a new refresh token and 
 - Tokens stay in the plugin's server part. The GUI only receives account names, plan names and percentages.
 - Every overwrite of a credentials file is backed up first to `~/.claude/backups/claude-accounts/`. The 60 newest backups are kept. Files are written atomically with mode `0600`.
 - The plugin only talks to `api.anthropic.com` (usage) and `platform.claude.com` (token refresh).
+- It never sends prompts or runs models with your subscription. The only requests are the usage statistics and token refreshes above.
 - If two saved names hold the same Claude account (for example after a manual `cp` went wrong), the plugin can't tell which file is which. It shows a warning and blocks switching until you delete the wrong file and save that account again.
 
 ## Troubleshooting
