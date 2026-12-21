@@ -1,0 +1,19 @@
+{
+  "name": "opencode-claude-accounts",
+  "version": "0.1.0",
+  "description": "OpenCode plugin: Claude subscription usage and a Claude Code account switcher",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["opencode", "opencode-plugin", "claude", "claude-code", "anthropic", "usage"],
+  "exports": {
+    ".": "./src/index.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": ["src", "gui", "README.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}

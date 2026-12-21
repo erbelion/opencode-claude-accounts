@@ -1,0 +1,11 @@
+#:schema ../node_modules/@opencode/plugin/gui-experimental/plugin.schema.json
+id = "claude-accounts"
+name = "Claude Accounts"
+version = "0.1.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Claude subscription usage (5h and weekly limits) and a Claude Code account switcher"
+capabilities = ["server-rpc"]
+
+[[stores]]
+name = "display"
