@@ -39,7 +39,10 @@ const RPC = "claude-accounts"
 const REFRESH_MINUTES = 5
 const ACTIVE_KEY = "" // usage key for whatever login is active
 const INDICATOR_KEY = "claude-accounts-indicator"
+// The popover is anchored to a badge: the host can't place popovers beside plain rows.
+const badgeKey = (id: string) => `claude-accounts-badge-${id}`
 const POPOVER_ID = "details"
+const DIALOG_ID = "details-dialog"
 const emptyUsage = (): Usage => ({ status: "loading", message: "", fetchedAt: 0, warning: 75, critical: 90, windows: [] })
 
 export default plugin.defineWindow((ctx) => {
@@ -264,14 +267,16 @@ export default plugin.defineWindow((ctx) => {
   }
 
   // The popover shared by the pill and the header indicator.
-  function details(view: any) {
+  // `framed` draws an opaque background: the pill's menu gets one from the host,
+  // a standalone popover doesn't.
+  function details(view: any, framed = false) {
     const key = viewKey()
     const x = u(key)
     const isActive = key === ACTIVE_KEY
     const shown = isActive ? activeName : key
 
-    return view.Memo("details", `${changed.Version()}:${minute()}`, () =>
-      ui.col({ w: 320, pad: 12, gap: 12 }, [
+    return view.Memo("details", `${changed.Version()}:${minute()}:${framed}`, () =>
+      ui.col({ w: 320, pad: 12, gap: 12, ...(framed ? { fill: "bg-base", border: "border-weak", radius: 8, shadow: "floating" } : {}) }, [
         ui.row({ align: "center", gap: 8 }, [
           ui.icon("gauge", { size: 16, color: x.windows.length ? `status-${worst(x)}` : "icon-weak" }),
           ui.text("Claude usage", { weight: "semibold", color: "text-strong" }),
@@ -348,7 +353,28 @@ export default plugin.defineWindow((ctx) => {
     )
   }
 
-  ctx.AddPopover({ id: POPOVER_ID, title: "Claude usage", width: 320, render: (view) => details(view) })
+  ctx.AddPopover({ id: POPOVER_ID, title: "Claude usage", width: 320, render: (view) => details(view, true) })
+  // Fallback when the popover can't be anchored to the indicator.
+  ctx.AddDialog({ id: DIALOG_ID, title: "Claude usage", render: (view) => details(view, true) })
+
+  function openDetailsFromIndicator() {
+    if (Popover.IsOpen(POPOVER_ID)) return Popover.Close()
+    const shown = mainWindows(u(ACTIVE_KEY).windows)
+    const anchor = shown.length ? badgeKey(shown[shown.length - 1].id) : INDICATOR_KEY
+    try {
+      Popover.Open({ id: POPOVER_ID, anchorKey: anchor, triggerKey: INDICATOR_KEY, side: "bottom", align: "end", gap: 6 })
+    } catch (e) {
+      console.warn("[claude-accounts] Popover.Open failed:", e)
+    }
+    // If the host couldn't place the popover, show the same content as a dialog.
+    task.spawn(async () => {
+      await task.wait(0.2)
+      if (!Popover.IsOpen(POPOVER_ID)) {
+        console.warn("[claude-accounts] popover did not open, using the dialog")
+        Dialog.Open(DIALOG_ID)
+      }
+    })
+  }
 
   // 1) Header indicator: one badge per window ("47% 3h", "6% 5d"). Click: details popover.
   ctx.AddSlot({
@@ -369,13 +395,13 @@ export default plugin.defineWindow((ctx) => {
             focusable: true,
             label: "Claude usage",
             help: tooltip(x),
-            onPress: view.Handler(() =>
-              Popover.Toggle({ id: POPOVER_ID, anchorKey: INDICATOR_KEY, triggerKey: INDICATOR_KEY, side: "bottom", align: "end", gap: 6 }),
-            ),
+            onPress: view.Handler(() => openDetailsFromIndicator()),
           },
-          mainWindows(x.windows).map((w) =>
-            ui.badge({ key: w.id, text: props.compact ? pct(w.percent) : windowShort(w, now), variant: tone(x, w), mono: true }),
-          ),
+          [
+            ...mainWindows(x.windows).map((w) =>
+              ui.badge({ key: badgeKey(w.id), text: props.compact ? pct(w.percent) : windowShort(w, now), variant: tone(x, w), mono: true }),
+            ),
+          ],
         )
       }),
   })
