@@ -4,8 +4,13 @@
 
 An [OpenCode](https://opencode.ai) Desktop plugin that shows your Claude subscription usage (the 5-hour session and weekly limits, the same numbers as Claude Code's `/usage`) and lets you switch Claude Code between several saved Claude accounts.
 
-- **Header indicator:** `47% 3h` `6% 5d` in the session header: how much of each limit you've used, and when it resets. Colored by how close you are to each limit and how fast you're using it.
-- **Composer pill:** `work · 47% 3h · 6% 5d` above the chat input.
+<p>
+  <img src="docs/popover.png" alt="Details popover opened from the header indicator" width="318">
+  <img src="docs/switch.png" alt="Previewing another saved account, with Make active" width="318">
+</p>
+
+- **Header indicator:** <img src="docs/indicator.png" alt="58% 2h, 8% 6d" height="24" align="center"> in the session header: how much of each limit you've used, and when it resets. Colored by how close you are to each limit and how fast you're using it.
+- **Composer pill:** <img src="docs/pill.png" alt="work · 58% 2h · 8% 6d" height="32" align="center"> above the chat input.
 - **Details popover** (click either one): every limit your plan has (including per-model weekly limits) with a progress bar and exact reset time, a preview of any saved account's usage, and **Make active** to switch accounts.
 - **Commands:** `/claude-usage`, `/claude-account [name]`, `/claude-account-save [name]`.
 
@@ -60,6 +65,8 @@ The thresholds come from Anthropic's usage API. The pill and the popover icon ta
 | Header indicator | On | Usage and time to reset for both limits. Click it to open the details popover. |
 | Composer pill | `auto` | Account name and usage. `auto` shows it only when you have two or more saved accounts. |
 | Blue when there's plenty of room | On | See [Colors](#colors). |
+
+<img src="docs/settings.png" alt="Settings › Claude accounts" width="600">
 
 Change these in **Settings › Claude accounts**, or set defaults in `opencode.json` with the object form of the plugin entry:
 
