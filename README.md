@@ -22,7 +22,7 @@ An [OpenCode](https://opencode.ai) Desktop plugin that shows your Claude subscri
 Clone the repository, then add the absolute path of its folder to `plugins` in your global config, `~/.config/opencode/opencode.json`:
 
 ```sh
-git clone https://github.com/<you>/opencode-claude-accounts
+git clone https://github.com/erbelion/opencode-claude-accounts
 ```
 
 ```jsonc
