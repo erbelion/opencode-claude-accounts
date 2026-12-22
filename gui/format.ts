@@ -1,7 +1,7 @@
 // Pure formatting helpers for the GUI. No host APIs here, so they can be unit-tested.
 
 export type UsageWindow = { id: string; label: string; percent: number; resetsAt: string | null }
-// "accent" (blue in the default theme) means well behind pace: plenty of room left.
+// "accent" (blue in the default theme) means a weekly limit is well behind pace: plenty of room left.
 export type Tone = "accent" | "success" | "warning" | "danger"
 export type PillMode = "auto" | "always" | "never"
 
@@ -48,12 +48,15 @@ export const RELAXED_SHARE = 0.5
  * The color of a window: danger at or above `critical`, warning at or above `warning`,
  * accent when there's plenty of room, success otherwise.
  * Plenty of room: nothing used yet (shown as 0%), or well behind pace.
+ * Only weekly limits can be accent: a 5-hour session resets too soon for "room left" to mean much.
  * With `relaxed` off, accent is never used.
  */
 export function toneOf(w: UsageWindow, warning: number, critical: number, now = Date.now(), relaxed = true): Tone {
   if (w.percent >= critical) return "danger"
   if (w.percent >= warning) return "warning"
   if (!relaxed) return "success"
+  const length = windowLengthMs(w.id)
+  if (length === null || length < DAY) return "success"
   if (w.percent < 0.5) return "accent"
   const pace = elapsedFraction(w, now)
   if (pace !== null && pace >= RELAXED_MIN_ELAPSED && w.percent <= RELAXED_SHARE * pace * 100) return "accent"

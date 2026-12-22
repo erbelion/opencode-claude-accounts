@@ -53,7 +53,7 @@ Reset times are rounded to the nearest unit: minutes under an hour, hours under 
 | --- | --- |
 | Red | At or above the critical threshold (90% by default). |
 | Yellow | At or above the warning threshold (75% by default). |
-| Blue (theme accent) | Plenty of room: nothing used yet, or well behind pace, meaning you've used at most half as much as the time that has passed (for example 8% of the weekly limit with 20% of the week gone). The pace rule starts once 10% of the window has passed. You can turn blue off. |
+| Blue (theme accent) | Weekly limits only. Plenty of room: nothing used yet, or well behind pace, meaning you've used at most half as much as the time that has passed (for example 8% of the weekly limit with 20% of the week gone). The pace rule starts once 10% of the window has passed. The 5-hour limit is never blue, since it resets within hours anyway. You can turn blue off. |
 | Green | Anything else. |
 
 The thresholds come from Anthropic's usage API. The pill and the popover icon take the most severe color of all your limits.

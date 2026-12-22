@@ -85,7 +85,9 @@ test("toneOf: thresholds first, then pace", () => {
   assert.equal(toneOf(win("five_hour", 3, null), 75, 90, NOW), "success")
   // ...unless nothing is used yet.
   assert.equal(toneOf(win("seven_day", 0, 7 * 1440 - 60), 75, 90, NOW), "accent")
-  assert.equal(toneOf(win("five_hour", 0.4, null), 75, 90, NOW), "accent")
+  // Session limits are never blue, even when unused or well behind pace.
+  assert.equal(toneOf(win("five_hour", 0.4, null), 75, 90, NOW), "success")
+  assert.equal(toneOf(win("five_hour", 5, 60), 75, 90, NOW), "success")
   // Turned off: never accent.
   assert.equal(toneOf(win("seven_day", 0, 7 * 1440 - 60), 75, 90, NOW, false), "success")
   assert.equal(toneOf(win("seven_day", 8, (5 * 24 + 14) * 60), 75, 90, NOW, false), "success")
