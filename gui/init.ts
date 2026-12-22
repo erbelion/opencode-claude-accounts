@@ -122,7 +122,7 @@ export default plugin.defineWindow((ctx) => {
     const s = Math.round((Date.now() - ts) / 1000)
     return s < 60 ? "just now" : `${Math.round(s / 60)}m ago`
   }
-  // Show and refresh usage only while a Claude model is picked in the composer
+  // Show and refresh usage only while the composer model comes from the Claude agent provider (the subscription)
   // (unless that's turned off). Other models don't touch the Claude limits.
   const inUse = () => !onlyClaudeOn() || claudeModel === true
   const pillVisible = () => {
@@ -475,7 +475,7 @@ export default plugin.defineWindow((ctx) => {
       { id: "indicator", title: "Header indicator", keywords: "claude usage limits badge" },
       { id: "pill", title: "Composer pill", keywords: "claude usage account switcher" },
       { id: "relaxed", title: "Blue when there's plenty of room", keywords: "color pace accent" },
-      { id: "only-claude", title: "Only with a Claude model", keywords: "provider model hide refresh" },
+      { id: "only-claude", title: "Only with a Claude agent provider", keywords: "provider model subscription agent hide refresh" },
     ],
     render: (view) =>
       view.Memo("settings", `${display.Version()}`, () =>
@@ -517,8 +517,8 @@ export default plugin.defineWindow((ctx) => {
             ui.settingsRow(
               {
                 id: "only-claude",
-                title: "Only with a Claude model",
-                description: "Show and refresh usage only while a Claude model is selected in the chat input. With other models nothing shows up and no requests are sent.",
+                title: "Only with a Claude agent provider",
+                description: "Show and refresh usage only while the selected model comes from the Claude agent provider, i.e. runs on your Claude subscription. With other providers nothing shows up and no requests are sent.",
               },
               ui.switch({ checked: onlyClaudeOn(), onChange: view.Handler((ev: any) => setDisplay({ onlyClaude: ev.checked === true })) }),
             ),

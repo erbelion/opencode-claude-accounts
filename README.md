@@ -65,7 +65,7 @@ The thresholds come from Anthropic's usage API. The pill and the popover icon ta
 | Header indicator | On | Usage and time to reset for both limits. Click it to open the details popover. |
 | Composer pill | `auto` | Account name and usage. `auto` shows it only when you have two or more saved accounts. |
 | Blue when there's plenty of room | On | See [Colors](#colors). |
-| Only with a Claude model | On | Show the indicator and pill, and refresh usage every 5 minutes, only while a Claude model is selected in the chat input. With other models nothing shows up and the plugin sends no requests. |
+| Only with a Claude agent provider | On | Show the indicator and pill, and refresh usage every 5 minutes, only while the model selected in the chat input comes from the Claude agent provider (your Claude subscription). With other providers, including Claude models through the Anthropic API, nothing shows up and the plugin sends no requests. |
 
 <img src="docs/settings.png" alt="Settings › Claude accounts" width="600">
 
@@ -80,7 +80,7 @@ Change these in **Settings › Claude accounts**, or set defaults in `opencode.j
         "indicator": true, // header indicator: true | false
         "pill": "auto",    // composer pill: "auto" | "always" | "never"
         "relaxedColor": true, // blue when there's plenty of room: true | false
-        "onlyClaude": true,   // show and refresh only with a Claude model: true | false
+        "onlyClaude": true,   // show and refresh only with the Claude agent provider: true | false
         "providers": ["claude-agent"], // which composer providers count as Claude
       },
     },
@@ -134,7 +134,7 @@ Anthropic rotates refresh tokens: every refresh returns a new refresh token and 
 | "The active Claude Code token has expired" | Run `claude` once. It refreshes the token. |
 | "…hold the same Claude account" | One saved file was overwritten with another account's login. Delete the wrong `~/.claude/.credentials.json.<name>` (a copy is in the backups folder), log in to that account and save it again. |
 | HTTP 429 | Anthropic is rate-limiting requests. Wait a few minutes. |
-| Nothing shows up | Pick a Claude model in the chat input, or turn off **Only with a Claude model**. If your Claude models come from a provider other than `claude-agent`, add its id to `providers`. |
+| Nothing shows up | Pick a model from the Claude agent provider in the chat input, or turn off **Only with a Claude agent provider**. If your subscription provider has an id other than `claude-agent`, add its id to `providers`. |
 
 ## Development
 
